@@ -6,16 +6,19 @@
 
     <depends>com.intellij.modules.platform</depends>
 
+    <resource-bundle>messages.PostmanBundle</resource-bundle>
+
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow
                 anchor="right"
-                factoryClass="com.github.artem123456789.postmanplugin.toolWindow.MyToolWindowFactory"
+                factoryClass="com.github.artem123456789.postmanplugin.ui.PostmanToolWindowFactory"
                 id="PostmanAgent"
                 icon="MyIcons.MyToolWindow"
         />
     </extensions>
 
+    <!-- Overridden at build time by the "Plugin description" block in README.md. -->
     <description>
-        This plugin is designed in order to make possible to open the Postman's window and use it without leaving the IDE, which will allow users to speed up the development of their products
+        Browse and manage your Postman workspaces, collections, folders and requests from the IDE, using your Postman API key.
     </description>
 </idea-plugin>

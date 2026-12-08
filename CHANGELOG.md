@@ -4,6 +4,24 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Replaced the embedded postman.com browser with a client for the Postman API. Its UI is a React app in JCEF that follows the IDE theme.
+
+### Added
+
+- API-key login page; the key is stored in the IDE password safe.
+- Explorer tree for workspaces, collections, folders and requests.
+- Create, rename and delete workspaces, collections, folders and requests.
+- Request details editor (name, method, URL, headers, raw body).
+- Postman-style request editor with tabs for open requests, a method + URL bar, and Params / Headers / Body sections.
+- Adaptive layout: the sidebar sits beside the editor in a wide tool window and above it in a narrow one.
+- Send requests from collections (Send button or Ctrl/Cmd+Enter, with Cancel), with a response pane showing status, time, size, body (Pretty/Raw, images) and headers. Requests are sent by the IDE and use its proxy and certificate settings.
+- Query params, headers and body fields can be switched off without deleting them; disabled rows are kept in Postman and not sent.
+- Body modes none, raw (Text, JSON, XML, HTML, JavaScript), form-data (text fields) and x-www-form-urlencoded can be edited and saved.
+- Environments view in the sidebar: create, rename, delete and edit environments and their variables (with secret values), and set the active one per workspace.
+- `{{variable}}` resolution from the active environment, collection variables and dynamic variables (`$guid`, `$randomUUID`, `$timestamp`, `$isoTimestamp`, `$randomInt`), with a warning for unresolved ones.
+
 ## [0.0.1] - 2024-08-07
 
 ### Added

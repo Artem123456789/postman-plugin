@@ -1,3 +1,4 @@
+import com.github.gradle.node.npm.task.NpmTask
 import org.jetbrains.changelog.Changelog
 import org.jetbrains.changelog.markdownToHTML
 import org.jetbrains.intellij.platform.gradle.Constants.Constraints
@@ -10,6 +11,7 @@ plugins {
     alias(libs.plugins.changelog) // Gradle Changelog Plugin
     alias(libs.plugins.qodana) // Gradle Qodana Plugin
     alias(libs.plugins.kover) // Gradle Kover Plugin
+    alias(libs.plugins.node) // Node.js/npm for the web UI in webui/
 }
 
 group = providers.gradleProperty("pluginGroup").get()
@@ -126,9 +128,57 @@ kover {
     }
 }
 
+// Web UI (webui/, Vite + React + TypeScript). Gradle downloads its own Node.js, so no local install is needed.
+node {
+    download = true
+    version = "26.14.0"
+    npmInstallCommand = "ci"
+    nodeProjectDir = file("webui")
+}
+
+val webuiInputs = listOf("src", "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
+    .map { "webui/$it" }
+
+val buildWebui by tasks.registering(NpmTask::class) {
+    description = "Type-checks and bundles the web UI into build/webui."
+    group = "build"
+    dependsOn(tasks.npmInstall)
+    args = listOf("run", "build")
+    inputs.files(webuiInputs).withPropertyName("webuiSources")
+    outputs.dir(layout.buildDirectory.dir("webui"))
+}
+
+val testWebui by tasks.registering(NpmTask::class) {
+    description = "Runs the web UI unit tests (vitest)."
+    group = "verification"
+    dependsOn(tasks.npmInstall)
+    args = listOf("run", "test")
+    inputs.files(webuiInputs).withPropertyName("webuiSources")
+    // A stamp file makes the task up to date while the sources are unchanged.
+    val stamp = layout.buildDirectory.file("webui-test.stamp")
+    outputs.file(stamp)
+    doLast { stamp.get().asFile.writeText("ok") }
+}
+
 tasks {
     wrapper {
         gradleVersion = providers.gradleProperty("gradleVersion").get()
+    }
+
+    processResources {
+        // Served by ui/web/WebResourceHandler from /web on the classpath.
+        from(buildWebui) {
+            into("web")
+        }
+    }
+
+    check {
+        dependsOn(testWebui)
+    }
+
+    runIde {
+        // ./gradlew runIde -PwebuiDevUrl=http://localhost:5173 loads the UI from `npm run dev` (hot reload).
+        providers.gradleProperty("webuiDevUrl").orNull?.let { jvmArgs("-Dpostmanagent.webui.devUrl=$it") }
     }
 
     publishPlugin {
