@@ -3,12 +3,13 @@
 junit = "4.13.2"
 
 # plugins
-changelog = "2.2.1"
-intelliJPlatform = "2.0.0"
-kotlin = "1.9.24"
+changelog = "2.5.0"
+intelliJPlatform = "2.20.1"
+# Kotlin 2.4+ can no longer compile against the Kotlin 1.9 stdlib that 2023.3 (pluginSinceBuild 233) bundles.
+kotlin = "2.3.21"
 nodeGradle = "7.1.0"
-kover = "0.8.1"
-qodana = "2024.1.5"
+kover = "0.9.11"
+qodana = "2026.3.2"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }

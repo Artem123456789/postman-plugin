@@ -20,6 +20,14 @@ version = providers.gradleProperty("pluginVersion").get()
 // Set the JVM language level used to build the project.
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        // The IDE supplies the Kotlin stdlib at runtime (kotlin.stdlib.default.dependency = false),
+        // and 2023.3, the oldest supported IDE, bundles Kotlin 1.9: don't use newer stdlib APIs.
+        apiVersion = org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_1_9
+        // Don't compile stubs for interface default methods into our classes: for PostmanToolWindowFactory they would
+        // override the platform's deprecated and internal ToolWindowFactory methods (Plugin Verifier warnings).
+        jvmDefault = org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode.NO_COMPATIBILITY
+    }
 }
 
 // Configure project's dependencies
@@ -46,7 +54,6 @@ dependencies {
         // Plugin Dependencies. Uses `platformPlugins` property from the gradle.properties file for plugin from JetBrains Marketplace.
         plugins(providers.gradleProperty("platformPlugins").map { it.split(',') })
 
-        instrumentationTools()
         pluginVerifier()
         zipSigner()
         testFramework(TestFrameworkType.Platform)
@@ -86,7 +93,8 @@ intellijPlatform {
 
         ideaVersion {
             sinceBuild = providers.gradleProperty("pluginSinceBuild")
-            untilBuild = providers.gradleProperty("pluginUntilBuild")
+            // No until-build, so newer IDEs can install the plugin.
+            untilBuild = provider { null }
         }
     }
 
@@ -139,7 +147,7 @@ node {
 val webuiInputs = listOf("src", "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
     .map { "webui/$it" }
 
-val buildWebui by tasks.registering(NpmTask::class) {
+val buildWebui = tasks.register<NpmTask>("buildWebui") {
     description = "Type-checks and bundles the web UI into build/webui."
     group = "build"
     dependsOn(tasks.npmInstall)
@@ -148,7 +156,7 @@ val buildWebui by tasks.registering(NpmTask::class) {
     outputs.dir(layout.buildDirectory.dir("webui"))
 }
 
-val testWebui by tasks.registering(NpmTask::class) {
+val testWebui = tasks.register<NpmTask>("testWebui") {
     description = "Runs the web UI unit tests (vitest)."
     group = "verification"
     dependsOn(tasks.npmInstall)
@@ -160,7 +168,18 @@ val testWebui by tasks.registering(NpmTask::class) {
     doLast { stamp.get().asFile.writeText("ok") }
 }
 
+// The IntelliJ Platform Gradle Plugin registers a testUi task (IDE Starter UI tests) whose libraries exist only for
+// 2026.2 (262) IDEs and newer, not for the 2023.3 platform this plugin builds against. There are no UI tests in
+// src/testUi, so give that source set no dependencies and skip the task.
+configurations.matching { it.name == "testUiImplementation" }.configureEach {
+    withDependencies { clear() }
+}
+
 tasks {
+    named("testUi") {
+        enabled = false
+    }
+
     wrapper {
         gradleVersion = providers.gradleProperty("gradleVersion").get()
     }
@@ -188,7 +207,7 @@ tasks {
     }
 }
 
-val runIdeForUiTests by intellijPlatformTesting.runIde.registering {
+intellijPlatformTesting.runIde.register("runIdeForUiTests") {
     task {
         jvmArgumentProviders += CommandLineArgumentProvider {
             listOf(

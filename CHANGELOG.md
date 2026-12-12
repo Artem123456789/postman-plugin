@@ -6,6 +6,9 @@
 
 ### Changed
 
+- Removed the upper IDE version limit, so the plugin installs on 2024.3, 2025.x and newer IDEs (it required 242.* or older). The oldest supported IDE is now 2023.3 (build 233).
+- Updated the build to Gradle 9.9, IntelliJ Platform Gradle Plugin 2.20 and Kotlin 2.3.
+
 - Replaced the embedded postman.com browser with a client for the Postman API. Its UI is a React app in JCEF that follows the IDE theme.
 
 ### Added
