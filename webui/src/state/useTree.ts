@@ -34,7 +34,7 @@ export const loadEnvironmentsTree: ChildrenLoader = (node) => {
  * Tree state plus loading. Expanded lazy nodes without children are fetched automatically.
  * Each lazy node has a generation counter, so a slow old response can't overwrite a newer one.
  */
-export function useTree(loadChildren: ChildrenLoader) {
+export function useTree(loadChildren: ChildrenLoader, focus: string | null = null) {
   const [state, dispatch] = useReducer(treeReducer, initialTree);
   const stateRef = useRef<TreeState>(state);
   stateRef.current = state;
@@ -85,7 +85,8 @@ export function useTree(loadChildren: ChildrenLoader) {
     [load],
   );
 
-  const { rows, needsLoad } = useMemo(() => visibleRows(state), [state]);
+  // Without a focused workspace, the tree is just the list of workspaces to pick from.
+  const { rows, needsLoad } = useMemo(() => visibleRows(state, { focus, flatRoot: true }), [state, focus]);
 
   // Fetch lazy nodes that are visible and expanded but not loaded.
   const needsLoadSignature = needsLoad.join('|');

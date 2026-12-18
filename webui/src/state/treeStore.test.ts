@@ -156,3 +156,28 @@ describe('queries', () => {
     expect(findSelfOrAncestor(state, 'request:r1', 'folder')?.id).toBe('f1');
   });
 });
+
+describe('visibleRows with a focused workspace', () => {
+  it('shows only that workspace\'s contents, at depth 0', () => {
+    const { rows, needsLoad } = visibleRows(loadedTree(), { focus: 'workspace:w1' });
+    expect(rows).toEqual([expect.objectContaining({ key: 'collection:c1', depth: 0 })]);
+    expect(needsLoad).toEqual([]);
+  });
+
+  it('asks to load the focused workspace when its children are missing', () => {
+    const { rows, needsLoad } = visibleRows(loadedTree(), { focus: 'workspace:w2' });
+    expect(rows).toEqual([expect.objectContaining({ type: 'placeholder', status: 'loading', depth: 0 })]);
+    expect(needsLoad).toEqual(['workspace:w2']);
+  });
+
+  it('falls back to the root while the workspace is unknown', () => {
+    expect(visibleRows(initialTree, { focus: 'workspace:w1' }).needsLoad).toEqual([ROOT]);
+  });
+
+  it('flatRoot shows workspaces as leaves', () => {
+    const state = apply(loadedTree(), { type: 'expand', key: 'workspace:w1', expanded: true });
+    const { rows } = visibleRows(state, { flatRoot: true });
+    expect(rows.map((r) => r.key)).toEqual(['workspace:w1', 'workspace:w2']);
+    expect(rows[0]).toMatchObject({ expandable: false, expanded: false });
+  });
+});

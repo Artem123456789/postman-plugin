@@ -56,6 +56,8 @@ data class RequestModelDto(
     /** The fields of a `urlencoded` or `formdata` body. */
     val data: List<FormDataDto>? = null,
     val dataOptions: DataOptionsDto? = null,
+    /** `{"type": "bearer", "bearer": [{"key": "token", "value": "…"}]}`; null means inherited from the parent. */
+    val auth: JsonElement? = null,
     val folder: String? = null,
     val collection: String? = null,
 )

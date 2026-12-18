@@ -81,6 +81,22 @@ export interface RequestDetails {
   params: KeyValue[];
   headers: KeyValue[];
   body: RequestBody;
+  auth: RequestAuth;
+}
+
+/** Postman's auth types, with `inherit` for a request that uses its folder's or collection's. */
+export type AuthType = 'inherit' | 'noauth' | 'basic' | 'bearer' | 'apikey' | (string & {});
+
+/** A request's authorization; `params` are the type's settings (`token`, `username`/`password`, `key`/`value`/`in`). */
+export interface RequestAuth {
+  type: AuthType;
+  params: KeyValue[];
+}
+
+/** What an `inherit` request gets: the nearest folder's or the collection's (`source`); null `auth` for none. */
+export interface InheritedAuth {
+  auth: RequestAuth | null;
+  source: string | null;
 }
 
 /** An environment variable; a secret one is masked in the editor. */
@@ -188,9 +204,10 @@ export interface Methods {
     result: RequestNode;
   };
   'requests.update': {
-    params: { request: RequestNode; details: RequestDetails; includeBody: boolean };
+    params: { request: RequestNode; details: RequestDetails; includeBody: boolean; includeAuth: boolean };
     result: RequestNode;
   };
+  'requests.inheritedAuth': { params: { request: RequestNode }; result: InheritedAuth };
 
   'collections.variables': { params: { collectionId: string }; result: KeyValue[] };
 

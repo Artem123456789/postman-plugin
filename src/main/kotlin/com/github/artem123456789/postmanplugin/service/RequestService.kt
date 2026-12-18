@@ -4,6 +4,7 @@ import com.github.artem123456789.postmanplugin.api.PostmanApiException
 import com.github.artem123456789.postmanplugin.api.dto.RequestModelDto
 import com.github.artem123456789.postmanplugin.auth.AuthService
 import com.github.artem123456789.postmanplugin.model.CollectionMapper
+import com.github.artem123456789.postmanplugin.model.InheritedAuth
 import com.github.artem123456789.postmanplugin.model.RequestDetails
 import com.github.artem123456789.postmanplugin.model.RequestNode
 import com.intellij.openapi.components.Service
@@ -27,12 +28,19 @@ class RequestService {
         return RequestNode(id, name.ifBlank { CollectionMapper.UNNAMED }, method, url, collectionId)
     }
 
-    /** Saves the request. The body is sent only when [includeBody] is set (see [RequestMapper.toChanges]). */
-    fun update(request: RequestNode, details: RequestDetails, includeBody: Boolean): RequestNode {
-        val changes = RequestMapper.toChanges(details, includeBody)
+    /**
+     * Saves the request. The body and the authorization are sent only when [includeBody] and
+     * [includeAuth] are set (see [RequestMapper.toChanges]).
+     */
+    fun update(request: RequestNode, details: RequestDetails, includeBody: Boolean, includeAuth: Boolean): RequestNode {
+        val changes = RequestMapper.toChanges(details, includeBody, includeAuth)
         auth.withApi { it.updateRequest(request.collectionId, request.id, changes.dto, changes.clear) }
         return request.copy(name = details.name, method = details.method, url = details.url)
     }
+
+    /** The authorization the request gets when it is set to `inherit`. */
+    fun inheritedAuth(request: RequestNode): InheritedAuth =
+        AuthMapper.inherited(auth.withApi { it.getCollection(request.collectionId) }, request.id)
 
     fun rename(request: RequestNode, name: String) {
         auth.withApi { it.updateRequest(request.collectionId, request.id, RequestModelDto(name = name)) }

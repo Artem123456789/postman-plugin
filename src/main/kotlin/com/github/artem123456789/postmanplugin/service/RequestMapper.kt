@@ -29,6 +29,7 @@ object RequestMapper {
             h.key?.let { KeyValue(it, h.value.orEmpty(), h.enabled != false) }
         },
         body = bodyOf(dto),
+        auth = AuthMapper.fromJson(dto.auth),
     )
 
     private fun bodyOf(dto: RequestModelDto): RequestBody {
@@ -49,9 +50,17 @@ object RequestMapper {
 
     /**
      * Name, method, URL, query params and headers are always sent. The body only when [includeBody]
-     * is set, so a body in a mode this plugin cannot edit (binary, GraphQL) is never overwritten.
+     * is set, so a body in a mode this plugin cannot edit (binary, GraphQL) is never overwritten. The
+     * authorization likewise only when [includeAuth] is set; `inherit` is saved as an explicit `auth: null`.
      */
-    fun toChanges(details: RequestDetails, includeBody: Boolean): RequestChanges {
+    fun toChanges(details: RequestDetails, includeBody: Boolean, includeAuth: Boolean = false): RequestChanges {
+        val changes = bodyChanges(details, includeBody)
+        if (!includeAuth) return changes
+        val auth = AuthMapper.toJson(details.auth)
+        return if (auth == null) changes.copy(clear = changes.clear + "auth") else changes.copy(dto = changes.dto.copy(auth = auth))
+    }
+
+    private fun bodyChanges(details: RequestDetails, includeBody: Boolean): RequestChanges {
         val base = RequestModelDto(
             name = details.name,
             method = details.method,

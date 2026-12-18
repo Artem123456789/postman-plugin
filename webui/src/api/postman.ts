@@ -44,8 +44,9 @@ export const api = {
   getRequest: (request: RequestNode) => getBridge().call('requests.get', { request }),
   createRequest: (params: { collectionId: string; folderId: string | null; name: string; method: string; url: string }) =>
     getBridge().call('requests.create', params),
-  updateRequest: (request: RequestNode, details: RequestDetails, includeBody: boolean) =>
-    getBridge().call('requests.update', { request, details, includeBody }),
+  updateRequest: (request: RequestNode, details: RequestDetails, includeBody: boolean, includeAuth: boolean) =>
+    getBridge().call('requests.update', { request, details, includeBody, includeAuth }),
+  inheritedAuth: (request: RequestNode) => getBridge().call('requests.inheritedAuth', { request }),
 
   collectionVariables: (collectionId: string) => getBridge().call('collections.variables', { collectionId }),
 

@@ -26,6 +26,8 @@ data class CollectionDetailDto(
     val item: List<ItemDto>? = null,
     /** The collection variables. */
     val variable: List<CollectionVariableDto>? = null,
+    /** The collection's authorization, in the same shape as [RequestModelDto.auth]. */
+    val auth: JsonElement? = null,
 )
 
 data class CollectionVariableDto(
@@ -52,6 +54,8 @@ data class ItemDto(
     val name: String? = null,
     val item: List<ItemDto>? = null,
     val request: JsonElement? = null,
+    /** A folder's authorization; null means inherited. */
+    val auth: JsonElement? = null,
 )
 
 /** Body of `POST /collections?workspace={id}`. */

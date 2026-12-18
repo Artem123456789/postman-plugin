@@ -12,7 +12,10 @@ interface TreeRowProps {
   marked?: boolean;
   onSelect: (key: string) => void;
   onToggle: (key: string) => void;
-  /** Opens a request or environment in a tab: a preview tab, or a pinned one for a double-click. */
+  /**
+   * Opens a request or environment in a tab (a preview tab, or a pinned one for a double-click),
+   * or enters a workspace from the workspace list.
+   */
   onOpen: (key: string, pin: boolean) => void;
   onContextMenu: (key: string, x: number, y: number) => void;
 }
@@ -34,7 +37,8 @@ export const TreeRow = memo(function TreeRow({ row, selected, marked, onSelect, 
 
   const { node, key, expanded, expandable } = row;
   const isRequest = node.kind === 'request';
-  const openable = isRequest || node.kind === 'environment';
+  // A workspace in the workspace list opens (is entered) instead of expanding.
+  const openable = isRequest || node.kind === 'environment' || (node.kind === 'workspace' && !expandable);
   return (
     <div
       id={`tree-${key}`}

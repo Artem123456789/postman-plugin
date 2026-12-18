@@ -9,6 +9,7 @@ import com.github.artem123456789.postmanplugin.model.CollectionNode
 import com.github.artem123456789.postmanplugin.model.EnvironmentDetails
 import com.github.artem123456789.postmanplugin.model.EnvironmentNode
 import com.github.artem123456789.postmanplugin.model.FolderNode
+import com.github.artem123456789.postmanplugin.model.InheritedAuth
 import com.github.artem123456789.postmanplugin.model.KeyValue
 import com.github.artem123456789.postmanplugin.model.PostmanNode
 import com.github.artem123456789.postmanplugin.model.RequestDetails
@@ -37,7 +38,8 @@ interface PostmanBackend {
     fun createFolder(collectionId: String, parentFolderId: String?, name: String): FolderNode
     fun getRequest(request: RequestNode): RequestDetails
     fun createRequest(collectionId: String, folderId: String?, name: String, method: String, url: String): RequestNode
-    fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean): RequestNode
+    fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean, includeAuth: Boolean): RequestNode
+    fun inheritedAuth(request: RequestNode): InheritedAuth
     fun collectionVariables(collectionId: String): List<KeyValue>
 
     fun listEnvironments(workspace: WorkspaceNode): List<EnvironmentNode>
@@ -82,8 +84,9 @@ class ServicesBackend : PostmanBackend {
     override fun getRequest(request: RequestNode) = requests.get(request)
     override fun createRequest(collectionId: String, folderId: String?, name: String, method: String, url: String) =
         requests.create(collectionId, folderId, name, method, url)
-    override fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean) =
-        requests.update(request, details, includeBody)
+    override fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean, includeAuth: Boolean) =
+        requests.update(request, details, includeBody, includeAuth)
+    override fun inheritedAuth(request: RequestNode) = requests.inheritedAuth(request)
     override fun collectionVariables(collectionId: String) = collections.variables(collectionId)
 
     override fun listEnvironments(workspace: WorkspaceNode) = environments.list(workspace)

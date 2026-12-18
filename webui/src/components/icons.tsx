@@ -35,6 +35,10 @@ export const ChevronIcon = ({ open }: { open: boolean }) => (
   <Icon><path d={open ? 'M4.5 6.5L8 10l3.5-3.5' : 'M6.5 4.5L10 8l-3.5 3.5'} /></Icon>
 );
 
+export const BackIcon = () => (
+  <Icon><path d="M9.5 4.5L6 8l3.5 3.5" /></Icon>
+);
+
 export const WorkspaceIcon = () => (
   <Icon><rect x="2" y="3" width="12" height="10" rx="1.5" /><path d="M2 6h12" /></Icon>
 );

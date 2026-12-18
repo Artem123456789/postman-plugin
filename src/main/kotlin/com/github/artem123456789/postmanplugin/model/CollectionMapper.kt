@@ -11,8 +11,7 @@ object CollectionMapper {
         detail.item.orEmpty().mapNotNull { toTreeItem(it, collection.id) }
 
     private fun toTreeItem(item: ItemDto, collectionId: String): TreeItem? {
-        // The folder/request endpoints take the bare id. A uid is "<ownerId>-<id>".
-        val id = item.id ?: item.uid?.substringAfter('-', "")?.takeIf { it.isNotEmpty() } ?: return null
+        val id = idOf(item) ?: return null
         val name = item.name?.takeIf { it.isNotBlank() } ?: UNNAMED
         val request = item.request
         return if (request != null && !request.isJsonNull) {
@@ -21,6 +20,10 @@ object CollectionMapper {
             TreeItem(FolderNode(id, name, collectionId), item.item.orEmpty().mapNotNull { toTreeItem(it, collectionId) })
         }
     }
+
+    /** The folder/request endpoints take the bare id. A uid is "<ownerId>-<id>". */
+    internal fun idOf(item: ItemDto): String? =
+        item.id ?: item.uid?.substringAfter('-', "")?.takeIf { it.isNotEmpty() }
 
     /** `request` is a URL string (implies GET) or an object with `method`. */
     internal fun methodOf(request: JsonElement): String {

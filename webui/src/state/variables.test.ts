@@ -44,6 +44,7 @@ describe('buildOutgoing', () => {
     params: [kv('x', '{{x}}'), kv('off', '1', false)],
     headers: [kv('Authorization', 'Bearer {{token}}'), kv('X-Off', '1', false), kv(' ', 'empty key')],
     body: { mode: 'none', raw: '', language: 'text', urlencoded: [], formdata: [], ...body },
+    auth: { type: 'inherit', params: [] },
   });
   const scopes = [scope({ baseUrl: 'http://h', token: 't', x: '1' })];
 
@@ -53,6 +54,23 @@ describe('buildOutgoing', () => {
     expect(request.url).toBe('http://h/orders?x=1');
     expect(request.headers).toEqual([kv('Authorization', 'Bearer t')]);
     expect(unresolved).toEqual([]);
+  });
+
+  it('applies the own auth, or the inherited one for inherit', () => {
+    const noHeaders = { ...details(), headers: [] };
+    const bearer = buildOutgoing({ ...noHeaders, auth: { type: 'bearer', params: [kv('token', '{{token}}')] } }, scopes);
+    expect(bearer.request.headers).toEqual([kv('Authorization', 'Bearer t')]);
+
+    const inherited = buildOutgoing(noHeaders, scopes, { type: 'apikey', params: [kv('key', 'k'), kv('value', '{{x}}'), kv('in', 'query')] });
+    expect(inherited.request.url).toBe('http://h/orders?x=1&k=1');
+
+    const none = buildOutgoing({ ...noHeaders, auth: { type: 'noauth', params: [] } }, scopes, { type: 'bearer', params: [kv('token', 'p')] });
+    expect(none.request.headers).toEqual([]);
+  });
+
+  it('keeps an explicit Authorization header over the auth', () => {
+    const { request } = buildOutgoing({ ...details(), auth: { type: 'bearer', params: [kv('token', 'other')] } }, scopes);
+    expect(request.headers).toEqual([kv('Authorization', 'Bearer t')]);
   });
 
   it('sends the body of the current mode only', () => {

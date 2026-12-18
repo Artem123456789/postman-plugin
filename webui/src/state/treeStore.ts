@@ -174,11 +174,22 @@ export type Row =
   | { type: 'node'; key: string; node: PostmanNode; depth: number; expanded: boolean; expandable: boolean }
   | { type: 'placeholder'; key: string; depth: number; status: 'loading' | 'empty' | 'error'; message?: string };
 
+export interface RowsOptions {
+  /**
+   * Show only this workspace's contents, at depth 0. Ignored while the workspace isn't loaded
+   * (the root is shown instead).
+   */
+  focus?: string | null;
+  /** Show the root's children (the workspaces) as leaves that can't be expanded. */
+  flatRoot?: boolean;
+}
+
 /**
  * The visible rows, top to bottom, and the lazy nodes that are shown expanded but have no
  * children yet (the caller fetches those).
  */
-export function visibleRows(state: TreeState): { rows: Row[]; needsLoad: string[] } {
+export function visibleRows(state: TreeState, options: RowsOptions = {}): { rows: Row[]; needsLoad: string[] } {
+  const focus = options.focus && state.nodes[options.focus] ? options.focus : null;
   const rows: Row[] = [];
   const needsLoad: string[] = [];
 
@@ -205,13 +216,14 @@ export function visibleRows(state: TreeState): { rows: Row[]; needsLoad: string[
       const node = state.nodes[key];
       if (!node) continue;
       const own = state.children[key];
-      const expandable = isLazyKind(node.kind) || (own?.status === 'loaded' && own.keys.length > 0);
+      const leaf = options.flatRoot && parentKey === ROOT;
+      const expandable = !leaf && (isLazyKind(node.kind) || (own?.status === 'loaded' && own.keys.length > 0));
       const expanded = expandable && !!state.expanded[key];
       rows.push({ type: 'node', key, node, depth, expanded, expandable });
       if (expanded) walk(key, depth + 1);
     }
   };
 
-  walk(ROOT, 0);
+  walk(focus ?? ROOT, 0);
   return { rows, needsLoad };
 }

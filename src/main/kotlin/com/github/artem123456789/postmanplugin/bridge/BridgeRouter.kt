@@ -11,6 +11,7 @@ import com.github.artem123456789.postmanplugin.model.EnvironmentNode
 import com.github.artem123456789.postmanplugin.model.FormField
 import com.github.artem123456789.postmanplugin.model.KeyValue
 import com.github.artem123456789.postmanplugin.model.PostmanNode
+import com.github.artem123456789.postmanplugin.model.RequestAuth
 import com.github.artem123456789.postmanplugin.model.RequestBody
 import com.github.artem123456789.postmanplugin.model.RequestDetails
 import com.github.artem123456789.postmanplugin.model.RequestNode
@@ -85,7 +86,9 @@ class BridgeRouter(
             params.node<RequestNode>("request"),
             params.details("details"),
             params.boolean("includeBody"),
+            params.optionalBoolean("includeAuth") ?: false,
         )
+        "requests.inheritedAuth" -> backend.inheritedAuth(params.node<RequestNode>("request"))
 
         "collections.variables" -> backend.collectionVariables(params.string("collectionId"))
 
@@ -161,6 +164,9 @@ class BridgeRouter(
         return value.asBoolean
     }
 
+    private fun JsonObject.optionalBoolean(name: String): Boolean? =
+        get(name)?.takeUnless { it.isJsonNull }?.let { if (it.isJsonPrimitive && it.asJsonPrimitive.isBoolean) it.asBoolean else null }
+
     private inline fun <reified T : PostmanNode> JsonObject.node(name: String): T {
         val node = try {
             gson.fromJson(required(name), PostmanNode::class.java)
@@ -196,6 +202,9 @@ class BridgeRouter(
                 urlencoded = keyValues(body?.urlencoded),
                 formdata = formFields(body?.formdata),
             ),
+            auth = dto.auth?.let { a ->
+                RequestAuth(a.type?.takeIf { it.isNotBlank() } ?: RequestAuth.INHERIT_TYPE, keyValues(a.params))
+            } ?: RequestAuth.INHERIT,
         )
     }
 

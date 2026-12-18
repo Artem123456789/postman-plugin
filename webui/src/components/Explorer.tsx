@@ -11,7 +11,7 @@ import { NameDialog } from './dialogs/NameDialog';
 import { NewRequestDialog, type NewRequestInput } from './dialogs/NewRequestDialog';
 import { EnvironmentEditor } from './EnvironmentEditor';
 import {
-  AddIcon, CheckIcon, CloseIcon, CollectionIcon, DeleteIcon, EditIcon, EnvironmentIcon, FolderIcon, LogoutIcon, MoreIcon,
+  AddIcon, BackIcon, CheckIcon, ChevronIcon, CloseIcon, CollectionIcon, DeleteIcon, EditIcon, EnvironmentIcon, FolderIcon, LogoutIcon, MoreIcon,
   RefreshIcon, WorkspaceIcon,
 } from './icons';
 import { Menu, type MenuItem } from './Menu';
@@ -26,7 +26,7 @@ type DialogState =
   | { kind: 'confirm'; title: string; message: string; okText: string; danger?: boolean; onConfirm: () => void }
   | null;
 
-type MenuState = { kind: 'context' | 'new' | 'sidebar'; x: number; y: number } | { kind: 'tab'; key: string; x: number; y: number } | null;
+type MenuState = { kind: 'context' | 'new' | 'sidebar' | 'workspaces'; x: number; y: number } | { kind: 'tab'; key: string; x: number; y: number } | null;
 
 /** What the sidebar shows: the collections tree or the environments tree. */
 type SidebarView = 'collections' | 'environments';
@@ -95,6 +95,24 @@ function readView(): SidebarView {
   }
 }
 
+/** The key of the workspace the sidebar is focused on, or null for the workspace list. */
+function readFocus(): string | null {
+  try {
+    return window.localStorage.getItem('postmanagent.workspace') || null;
+  } catch {
+    return null;
+  }
+}
+
+function writeFocus(key: string | null): void {
+  try {
+    if (key) window.localStorage.setItem('postmanagent.workspace', key);
+    else window.localStorage.removeItem('postmanagent.workspace');
+  } catch {
+    // Storage may be unavailable; the workspace just isn't remembered.
+  }
+}
+
 const clampSidebar = (width: number, total: number) => Math.round(Math.max(MIN_SIDEBAR, Math.min(width, total * 0.6)));
 
 /** The main page once logged in: sidebar with the workspace trees, and tabs with an editor. */
@@ -107,8 +125,10 @@ export function Explorer({ user }: { user: User }) {
 }
 
 function ExplorerContent({ user }: { user: User }) {
-  const collectionsTree = useTree(loadCollectionsTree);
-  const environmentsTree = useTree(loadEnvironmentsTree);
+  // One workspace at a time: both trees show only the focused workspace's contents.
+  const [focus, setFocus] = useState<string | null>(readFocus);
+  const collectionsTree = useTree(loadCollectionsTree, focus);
+  const environmentsTree = useTree(loadEnvironmentsTree, focus);
   const [view, setView] = useState<SidebarView>(readView);
   const tree: TreeController = view === 'collections' ? collectionsTree : environmentsTree;
   const otherTree = view === 'collections' ? environmentsTree : collectionsTree;
@@ -139,9 +159,22 @@ function ExplorerContent({ user }: { user: User }) {
   useEffect(() => writeSetting('split', split), [split]);
   useEffect(() => writeSetting('responseSplit', responseSplit), [responseSplit]);
   useEffect(() => writeSetting('sidebarView', view), [view]);
+  useEffect(() => writeFocus(focus), [focus]);
+
+  const focusNode = focus ? state.nodes[focus] ?? collectionsTree.state.nodes[focus] ?? null : null;
+  const focusedWorkspace = focusNode?.kind === 'workspace' ? focusNode : null;
+  const rootChildren = collectionsTree.state.children[ROOT];
+  const workspaces: WorkspaceNode[] = rootChildren?.status === 'loaded'
+    ? rootChildren.keys.map((k) => collectionsTree.state.nodes[k]).filter((n): n is WorkspaceNode => n?.kind === 'workspace')
+    : [];
+
+  // Leave a workspace that no longer exists (deleted here or elsewhere).
+  useEffect(() => {
+    if (focus && rootChildren?.status === 'loaded' && !rootChildren.keys.includes(focus)) setFocus(null);
+  }, [focus, rootChildren]);
 
   const selectedNode = state.selected ? state.nodes[state.selected] ?? null : null;
-  const workspace = findSelfOrAncestor(state, state.selected, 'workspace');
+  const workspace = focusedWorkspace ?? findSelfOrAncestor(state, state.selected, 'workspace');
   // New folders and requests go into the selection of the collections tree, whatever the view.
   const container = containerOf(collectionsTree.state, collectionsTree.state.selected);
 
@@ -179,6 +212,10 @@ function ExplorerContent({ user }: { user: User }) {
   const openNode = useCallback((key: string, pin: boolean) => {
     const current = stateRef.current;
     const node = current.nodes[key];
+    if (node?.kind === 'workspace') {
+      setFocus(key);
+      return;
+    }
     if (node?.kind !== 'request' && node?.kind !== 'environment') return;
     const workspaceNode = findSelfOrAncestor(current, key, 'workspace');
     dispatchTabs({ type: 'open', node, path: pathOf(current, key) ?? [], workspace: workspaceNode, pin });
@@ -233,7 +270,10 @@ function ExplorerContent({ user }: { user: User }) {
       kind: 'name', title: 'New Workspace', okText: 'Create',
       onSubmit: (name) => {
         setDialog(null);
-        void run(() => api.createWorkspace(name), (created) => reloadWorkspaces({ select: created.key }));
+        void run(() => api.createWorkspace(name), (created) => {
+          reloadWorkspaces();
+          setFocus(created.key);
+        });
       },
     });
 
@@ -244,7 +284,10 @@ function ExplorerContent({ user }: { user: User }) {
       onSubmit: (name) => {
         setDialog(null);
         void run(() => api.createCollection(workspace, name),
-          (created) => reload(workspace.key, { select: created.key, expand: true }));
+          (created) => {
+            setFocus(workspace.key);
+            reload(workspace.key, { select: created.key, expand: true });
+          });
       },
     });
   };
@@ -258,6 +301,7 @@ function ExplorerContent({ user }: { user: User }) {
         setDialog(null);
         void run(() => api.createEnvironment(target, name), (created) => {
           envs.invalidate();
+          setFocus(target.key);
           environmentsTree.reload(target.key, { select: created.key, expand: true });
           dispatchTabs({ type: 'open', node: created, workspace: target, pin: true });
         });
@@ -338,11 +382,12 @@ function ExplorerContent({ user }: { user: User }) {
           }
           if (node.kind === 'workspace') {
             envs.setActive(node.id, null);
+            if (node.key === focus) setFocus(null);
             reloadWorkspaces();
             return;
           }
           const parent = state.parent[node.key] ?? ROOT;
-          reload(parent, parent === ROOT ? {} : { select: parent });
+          reload(parent, parent === ROOT || parent === focus ? {} : { select: parent });
         });
       },
     });
@@ -422,6 +467,16 @@ function ExplorerContent({ user }: { user: User }) {
     { label: 'Log Out', icon: <LogoutIcon />, onSelect: logout },
   ];
 
+  const workspaceItems: MenuItem[] = [
+    ...workspaces.map((ws): MenuItem => ({
+      label: ws.name,
+      icon: ws.key === focus ? <CheckIcon /> : <WorkspaceIcon />,
+      onSelect: () => setFocus(ws.key),
+    })),
+    ...(workspaces.length > 0 ? ['separator' as const] : []),
+    { label: 'All Workspaces', icon: <BackIcon />, disabled: !focus, onSelect: () => setFocus(null) },
+  ];
+
   const tabItems = (key: string): MenuItem[] => [
     { label: 'Close', icon: <CloseIcon />, onSelect: () => closeTabs([key]) },
     { label: 'Close Others', disabled: tabs.length < 2, onSelect: () => closeTabs(tabs.filter((t) => t.key !== key).map((t) => t.key)) },
@@ -429,9 +484,10 @@ function ExplorerContent({ user }: { user: User }) {
   ];
 
   const menuItems = menu === null ? [] : menu.kind === 'tab' ? tabItems(menu.key)
-    : menu.kind === 'new' ? newItems : menu.kind === 'sidebar' ? sidebarItems : contextItems;
+    : menu.kind === 'new' ? newItems : menu.kind === 'sidebar' ? sidebarItems
+    : menu.kind === 'workspaces' ? workspaceItems : contextItems;
 
-  const openMenuBelow = (kind: 'new' | 'sidebar') => (e: ReactMouseEvent<HTMLButtonElement>) => {
+  const openMenuBelow = (kind: 'new' | 'sidebar' | 'workspaces') => (e: ReactMouseEvent<HTMLButtonElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     setMenu({ kind, x: rect.left, y: rect.bottom + 2 });
   };
@@ -471,12 +527,25 @@ function ExplorerContent({ user }: { user: User }) {
       <div className="explorer-main" ref={mainRef}>
         <aside className="sidebar" style={sidebarStyle}>
           <div className="sidebar-header" role="toolbar">
-            <span className="sidebar-title">Workspaces</span>
+            {focus ? (
+              <>
+                <button type="button" className="icon-button" title="All workspaces" onClick={() => setFocus(null)}>
+                  <BackIcon />
+                </button>
+                <button type="button" className="workspace-switcher" title="Switch workspace" onClick={openMenuBelow('workspaces')}>
+                  <span className="sidebar-title">{focusedWorkspace?.name ?? 'Loading…'}</span>
+                  <ChevronIcon open />
+                </button>
+              </>
+            ) : (
+              <span className="sidebar-title">Workspaces</span>
+            )}
             <button type="button" className="new-button" title="New…" onClick={openMenuBelow('new')}>
               <AddIcon /> New
             </button>
             <button type="button" className="icon-button" title="Refresh" onClick={refresh}><RefreshIcon /></button>
             <button type="button" className="icon-button" title="More actions" onClick={openMenuBelow('sidebar')}><MoreIcon /></button>
+            <button type="button" className="icon-button" title="Log Out" aria-label="Log Out" onClick={logout}><LogoutIcon /></button>
           </div>
           <div className="sidebar-views" role="tablist" aria-label="Sidebar view">
             <button type="button" role="tab" aria-selected={view === 'collections'}
@@ -489,7 +558,7 @@ function ExplorerContent({ user }: { user: User }) {
             </button>
           </div>
           <div className="pane tree-pane">
-            <TreeView key={view} tree={tree} label={view === 'collections' ? 'Postman workspaces and collections' : 'Postman environments'}
+            <TreeView key={view} tree={tree} label={!focus ? 'Postman workspaces' : view === 'collections' ? 'Postman collections' : 'Postman environments'}
               markedKeys={view === 'environments' ? envs.activeKeys : undefined}
               onOpen={openNode} onRename={rename} onDelete={remove}
               onContextMenu={(x, y) => setMenu({ kind: 'context', x, y })} />

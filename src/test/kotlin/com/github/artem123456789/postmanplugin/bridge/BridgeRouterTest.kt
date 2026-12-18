@@ -12,9 +12,11 @@ import com.github.artem123456789.postmanplugin.model.CollectionNode
 import com.github.artem123456789.postmanplugin.model.EnvironmentDetails
 import com.github.artem123456789.postmanplugin.model.EnvironmentNode
 import com.github.artem123456789.postmanplugin.model.FormField
-import com.github.artem123456789.postmanplugin.model.KeyValue
 import com.github.artem123456789.postmanplugin.model.FolderNode
+import com.github.artem123456789.postmanplugin.model.InheritedAuth
+import com.github.artem123456789.postmanplugin.model.KeyValue
 import com.github.artem123456789.postmanplugin.model.PostmanNode
+import com.github.artem123456789.postmanplugin.model.RequestAuth
 import com.github.artem123456789.postmanplugin.model.RequestBody
 import com.github.artem123456789.postmanplugin.model.RequestDetails
 import com.github.artem123456789.postmanplugin.model.RequestNode
@@ -46,8 +48,9 @@ class BridgeRouterTest {
         override fun getRequest(request: RequestNode): RequestDetails = error("unexpected")
         override fun createRequest(collectionId: String, folderId: String?, name: String, method: String, url: String): RequestNode =
             error("unexpected")
-        override fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean): RequestNode =
+        override fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean, includeAuth: Boolean): RequestNode =
             error("unexpected")
+        override fun inheritedAuth(request: RequestNode): InheritedAuth = error("unexpected")
         override fun collectionVariables(collectionId: String): List<KeyValue> = error("unexpected")
         override fun listEnvironments(workspace: WorkspaceNode): List<EnvironmentNode> = error("unexpected")
         override fun getEnvironment(environment: EnvironmentNode): EnvironmentDetails = error("unexpected")
@@ -120,9 +123,11 @@ class BridgeRouterTest {
     @Test
     fun `requests update parses details and includeBody`() {
         var received: Triple<RequestNode, RequestDetails, Boolean>? = null
+        var receivedIncludeAuth: Boolean? = null
         val backend = object : FakeBackend() {
-            override fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean): RequestNode {
+            override fun updateRequest(request: RequestNode, details: RequestDetails, includeBody: Boolean, includeAuth: Boolean): RequestNode {
                 received = Triple(request, details, includeBody)
+                receivedIncludeAuth = includeAuth
                 return request.copy(name = details.name)
             }
         }
@@ -130,9 +135,14 @@ class BridgeRouterTest {
             "params": [{"key": "a", "value": "1", "enabled": true}, {"key": "b", "value": "2", "enabled": false}],
             "headers": [{"key": "A", "value": "1"}, {"value": "no key"}],
             "body": {"mode": "formdata", "raw": "", "language": "text", "urlencoded": [],
-                     "formdata": [{"key": "f", "value": "", "enabled": true, "type": "file", "src": "/a.png"}]}}"""
+                     "formdata": [{"key": "f", "value": "", "enabled": true, "type": "file", "src": "/a.png"}]},
+            "auth": {"type": "bearer", "params": [{"key": "token", "value": "t"}]}}"""
 
-        val response = call(backend, "requests.update", """{"request": ${nodeJson(request)}, "details": $details, "includeBody": true}""")
+        val response = call(
+            backend,
+            "requests.update",
+            """{"request": ${nodeJson(request)}, "details": $details, "includeBody": true, "includeAuth": true}""",
+        )
 
         assertTrue(response.toString(), response["ok"].asBoolean)
         val expected = RequestDetails(
@@ -142,8 +152,10 @@ class BridgeRouterTest {
             params = listOf(KeyValue("a", "1"), KeyValue("b", "2", enabled = false)),
             headers = listOf(KeyValue("A", "1")),
             body = RequestBody("formdata", formdata = listOf(FormField("f", "", true, "file", JsonPrimitive("/a.png")))),
+            auth = RequestAuth("bearer", listOf(KeyValue("token", "t"))),
         )
         assertEquals(Triple(request, expected, true), received)
+        assertEquals(true, receivedIncludeAuth)
         assertEquals("Renamed", response["result"].asJsonObject["name"].asString)
     }
 

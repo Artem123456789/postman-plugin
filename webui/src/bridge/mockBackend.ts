@@ -9,6 +9,7 @@ import type {
   Methods,
   OutgoingRequest,
   PostmanNode,
+  RequestAuth,
   RequestBody,
   RequestDetails,
   RequestNode,
@@ -56,13 +57,15 @@ export function createMockBackend(deliver: (raw: string) => void): Transport {
       params: [kv('page', '1'), kv('status', 'open', false)],
       headers: [kv('Accept', 'application/json'), kv('X-Debug', '1', false)],
       body: body('none'),
+      auth: INHERIT,
     },
     r2: {
       name: 'Create order',
       method: 'POST',
       url: '{{baseUrl}}/orders',
       params: [],
-      headers: [kv('Content-Type', 'application/json'), kv('Authorization', 'Bearer {{token}}')],
+      headers: [kv('Content-Type', 'application/json')],
+      auth: { type: 'bearer', params: [kv('token', '{{token}}')] },
       body: body('raw', { raw: '{\n  "item": "book",\n  "quantity": 1,\n  "requestId": "{{$guid}}"\n}', language: 'json' }),
     },
     r3: {
@@ -71,6 +74,7 @@ export function createMockBackend(deliver: (raw: string) => void): Transport {
       url: '{{baseUrl}}/reports/daily',
       params: [],
       headers: [],
+      auth: { type: 'oauth2', params: [kv('accessToken', 'abc')] },
       body: body('formdata', {
         formdata: [
           { ...kv('date', '2026-12-01'), type: 'text' },
@@ -78,6 +82,11 @@ export function createMockBackend(deliver: (raw: string) => void): Transport {
         ],
       }),
     },
+  };
+  /** Authorization set on folders and collections, for `requests.inheritedAuth`. */
+  const containerAuth: Record<string, { auth: RequestAuth; name: string }> = {
+    f1: { auth: { type: 'basic', params: [kv('username', 'admin'), kv('password', '{{token}}')] }, name: 'Admin' },
+    c1: { auth: { type: 'apikey', params: [kv('key', 'X-Api-Key'), kv('value', '{{token}}'), kv('in', 'header')] }, name: 'Orders API' },
   };
   const environments: Record<string, EnvironmentNode[]> = {
     w1: [env('e1', 'Local', 'w1'), env('e2', 'Production', 'w1')],
@@ -163,19 +172,38 @@ export function createMockBackend(deliver: (raw: string) => void): Transport {
     },
     'requests.get': ({ request }) =>
       structuredClone(details[request.id]) ??
-      { name: request.name, method: request.method, url: request.url, params: [], headers: [], body: body('none') },
+      { name: request.name, method: request.method, url: request.url, params: [], headers: [], body: body('none'), auth: INHERIT },
     'requests.create': ({ collectionId, folderId, name, method, url }) => {
       const r = req(newId(), name, method, url, collectionId);
       containerList(collectionId, folderId).push(item(r));
       return r;
     },
-    'requests.update': ({ request, details: d, includeBody }) => {
+    'requests.update': ({ request, details: d, includeBody, includeAuth }) => {
       const previous = details[request.id];
-      details[request.id] = structuredClone(includeBody ? d : { ...d, body: previous?.body ?? body('none') });
+      details[request.id] = structuredClone({
+        ...d,
+        body: includeBody ? d.body : previous?.body ?? body('none'),
+        auth: includeAuth ? d.auth : previous?.auth ?? INHERIT,
+      });
       const updated = { ...request, name: d.name, method: d.method, url: d.url };
       const found = findItem(request.key);
       if (found) found.list[found.index] = { ...found.list[found.index], node: updated };
       return updated;
+    },
+    'requests.inheritedAuth': ({ request }) => {
+      // The folders above the request, nearest first, then its collection.
+      const chain: string[] = [];
+      const walk = (list: TreeItem[], parents: string[]): boolean =>
+        list.some((it) => {
+          if (it.node.key === request.key) return chain.push(...[...parents].reverse()), true;
+          return it.node.kind === 'folder' && walk(it.children, [...parents, it.node.id]);
+        });
+      walk(trees[request.collectionId] ?? [], []);
+      for (const id of [...chain, request.collectionId]) {
+        const found = containerAuth[id];
+        if (found) return structuredClone({ auth: found.auth, source: found.name });
+      }
+      return { auth: null, source: null };
     },
     'collections.variables': ({ collectionId }) => structuredClone(collectionVariables[collectionId] ?? []),
     'environments.list': ({ workspace }) => (requireLogin(), [...(environments[workspace.id] ?? [])]),
@@ -350,3 +378,5 @@ function echo(request: OutgoingRequest, timeMs: number): HttpResult {
     notes: b.fields.some((f) => f.type === 'file') ? ['File fields were not sent: files are not supported yet.'] : [],
   };
 }
+
+const INHERIT: RequestAuth = { type: 'inherit', params: [] };

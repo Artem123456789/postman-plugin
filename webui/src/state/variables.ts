@@ -1,4 +1,5 @@
-import type { FormField, KeyValue, OutgoingRequest, RequestDetails } from '../bridge/types';
+import type { FormField, KeyValue, OutgoingRequest, RequestAuth, RequestDetails } from '../bridge/types';
+import { applyAuth, authTexts, effectiveAuth } from './auth';
 
 /**
  * Postman-style `{{variable}}` substitution, done on the page before a request is sent (Kotlin gets
@@ -80,9 +81,9 @@ export function unresolvedIn(texts: readonly string[], scopes: readonly Scope[])
   return [...names];
 }
 
-/** The texts of a request that can hold variables (enabled rows only). */
-export function variableTexts(details: RequestDetails): string[] {
-  const texts = [details.url];
+/** The texts of a request that can hold variables (enabled rows only); `inheritedAuth` is used for `inherit`. */
+export function variableTexts(details: RequestDetails, inheritedAuth?: RequestAuth | null): string[] {
+  const texts = [details.url, ...authTexts(effectiveAuth(details.auth, inheritedAuth))];
   for (const h of details.headers) if (h.enabled) texts.push(h.key, h.value);
   const { body } = details;
   if (body.mode === 'raw') texts.push(body.raw);
@@ -91,8 +92,15 @@ export function variableTexts(details: RequestDetails): string[] {
   return texts;
 }
 
-/** The request to send: disabled rows dropped and variables resolved. */
-export function buildOutgoing(details: RequestDetails, scopes: readonly Scope[]): { request: OutgoingRequest; unresolved: string[] } {
+/**
+ * The request to send: disabled rows dropped, the authorization applied (`inheritedAuth` for an
+ * `inherit` request) and variables resolved.
+ */
+export function buildOutgoing(
+  details: RequestDetails,
+  scopes: readonly Scope[],
+  inheritedAuth?: RequestAuth | null,
+): { request: OutgoingRequest; unresolved: string[] } {
   const unresolved = new Set<string>();
   const r = (text: string) => resolve(text, scopes, unresolved);
   const resolveRow = <T extends KeyValue>(row: T): T => ({ ...row, key: r(row.key), value: r(row.value) });
@@ -105,10 +113,17 @@ export function buildOutgoing(details: RequestDetails, scopes: readonly Scope[])
     fields = body.formdata.filter((f) => f.enabled && f.key).map((f) => (f.type === 'file' ? f : resolveRow(f)));
   }
 
+  const { url, headers } = applyAuth(
+    effectiveAuth(details.auth, inheritedAuth),
+    r(details.url.trim()),
+    details.headers.filter((h) => h.enabled && h.key.trim()).map(resolveRow),
+    r,
+  );
+
   const request: OutgoingRequest = {
     method: details.method.trim().toUpperCase() || 'GET',
-    url: r(details.url.trim()),
-    headers: details.headers.filter((h) => h.enabled && h.key.trim()).map(resolveRow),
+    url,
+    headers,
     body: {
       mode: body.mode,
       raw: body.mode === 'raw' ? r(body.raw) : '',

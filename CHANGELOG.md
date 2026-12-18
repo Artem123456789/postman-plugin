@@ -18,6 +18,7 @@
 - Create, rename and delete workspaces, collections, folders and requests.
 - Request details editor (name, method, URL, headers, raw body).
 - Postman-style request editor with tabs for open requests, a method + URL bar, and Params / Headers / Body sections.
+- Authorization tab in the request editor: Inherit auth from parent, No Auth, Basic Auth, Bearer Token and API Key are edited, saved and applied when sending; other types are shown and kept.
 - Adaptive layout: the sidebar sits beside the editor in a wide tool window and above it in a narrow one.
 - Send requests from collections (Send button or Ctrl/Cmd+Enter, with Cancel), with a response pane showing status, time, size, body (Pretty/Raw, images) and headers. Requests are sent by the IDE and use its proxy and certificate settings.
 - Query params, headers and body fields can be switched off without deleting them; disabled rows are kept in Postman and not sent.

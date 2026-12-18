@@ -1,18 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { api, errorMessage } from '../api/postman';
 import { BridgeError } from '../bridge/bridge';
 import {
   HTTP_METHODS,
   type FormField,
+  type InheritedAuth,
   type KeyValue,
   type RequestBody,
   type RequestDetails as Details,
   type RequestNode,
   type WorkspaceNode,
 } from '../bridge/types';
+import { hasOwnAuth, INHERIT_AUTH } from '../state/auth';
 import { useEnvironmentList, useEnvironments, useScopes } from '../state/environments';
 import { syncParamsFromUrl, withQuery } from '../state/urlQuery';
 import { buildOutgoing, unresolvedIn, variableTexts } from '../state/variables';
+import { AuthEditor, type InheritedState } from './AuthEditor';
 import { KeyValueTable } from './KeyValueTable';
 import { methodClass } from './method';
 import { ResponseView, type ResponseState } from './ResponseView';
@@ -38,7 +41,7 @@ type LoadState =
   | { status: 'error'; message: string }
   | { status: 'ready'; original: Details };
 
-type Section = 'params' | 'headers' | 'body';
+type Section = 'params' | 'auth' | 'headers' | 'body';
 
 /** The body modes this editor can change and send. */
 const EDITABLE_MODES = new Set(['none', 'raw', 'urlencoded', 'formdata']);
@@ -84,6 +87,7 @@ function toSaved(form: Details, original: Details): Details {
       urlencoded: trimKeys(form.body.urlencoded),
       formdata: trimKeys(form.body.formdata),
     },
+    auth: form.auth,
   };
 }
 
@@ -122,6 +126,9 @@ export function RequestDetails({
   requestRef.current = request;
   const pageRef = useRef<HTMLDivElement>(null);
   const key = request.key;
+  const [inherited, setInherited] = useState<InheritedState>({ status: 'idle' });
+  /** The parent's authorization, loaded once per request and reload. */
+  const inheritedRef = useRef<{ token: string; promise: Promise<InheritedAuth> } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -147,6 +154,32 @@ export function RequestDetails({
     if (sendIdRef.current) void api.cancelHttp(sendIdRef.current).catch(() => undefined);
   }, []);
 
+  const loadInherited = useCallback((): Promise<InheritedAuth> => {
+    const token = `${key}#${reloadToken}`;
+    if (inheritedRef.current?.token === token) return inheritedRef.current.promise;
+    const promise = api.inheritedAuth(requestRef.current);
+    inheritedRef.current = { token, promise };
+    setInherited({ status: 'loading' });
+    promise.then(
+      (value) => {
+        if (inheritedRef.current?.promise === promise) setInherited({ status: 'ready', value });
+      },
+      (error: unknown) => {
+        if (inheritedRef.current?.promise !== promise) return;
+        inheritedRef.current = null; // the next send tries again
+        setInherited({ status: 'error', message: errorMessage(error) });
+      },
+    );
+    return promise;
+  }, [key, reloadToken]);
+
+  const inherits = form?.auth.type === 'inherit';
+  useEffect(() => {
+    if (inherits) loadInherited().catch(() => undefined);
+  }, [inherits, loadInherited]);
+
+  const inheritedAuth = inherited.status === 'ready' ? inherited.value.auth : null;
+
   const original = load.status === 'ready' ? load.original : null;
   const dirty = useMemo(
     () => !!(form && original && !same(toSaved(form, original), toSaved(original, original))),
@@ -158,8 +191,8 @@ export function RequestDetails({
   }, [key, dirty, onDirtyChange]);
 
   const unresolved = useMemo(
-    () => (form && scopes ? unresolvedIn(variableTexts(form), scopes) : []),
-    [form, scopes],
+    () => (form && scopes ? unresolvedIn(variableTexts(form, inheritedAuth), scopes) : []),
+    [form, scopes, inheritedAuth],
   );
 
   if (load.status === 'error') return <div className="empty-state error">{load.message}</div>;
@@ -178,10 +211,12 @@ export function RequestDetails({
   const save = async () => {
     if (saving || !dirty) return;
     const edited = toSaved(form, original);
-    const includeBody = !same(edited.body, toSaved(original, original).body);
+    const saved = toSaved(original, original);
+    const includeBody = !same(edited.body, saved.body);
+    const includeAuth = !same(edited.auth, saved.auth);
     setSaving(true);
     try {
-      const updated = await api.updateRequest(request, edited, includeBody);
+      const updated = await api.updateRequest(request, edited, includeBody, includeAuth);
       if (requestRef.current.key === request.key) {
         setLoad({ status: 'ready', original: edited });
         setForm(edited);
@@ -201,8 +236,11 @@ export function RequestDetails({
     sendIdRef.current = sendId;
     setResponse({ status: 'sending' });
     try {
-      const resolved = await envs.scopesFor(workspace, request.collectionId);
-      const { request: outgoing, unresolved: missing } = buildOutgoing(form, resolved);
+      const [resolved, parentAuth] = await Promise.all([
+        envs.scopesFor(workspace, request.collectionId),
+        form.auth.type === 'inherit' ? loadInherited().then((i) => i.auth) : null,
+      ]);
+      const { request: outgoing, unresolved: missing } = buildOutgoing(form, resolved, parentAuth);
       if (sendIdRef.current !== sendId) return;
       const result = await api.sendHttp(sendId, outgoing);
       if (sendIdRef.current === sendId) setResponse({ status: 'done', result, unresolved: missing });
@@ -244,6 +282,7 @@ export function RequestDetails({
 
   const sections: { id: Section; label: string; count?: number }[] = [
     { id: 'params', label: 'Params', count: paramCount },
+    { id: 'auth', label: 'Authorization' },
     { id: 'headers', label: 'Headers', count: headerCount },
     { id: 'body', label: 'Body' },
   ];
@@ -341,6 +380,7 @@ export function RequestDetails({
               {s.label}
               {s.count ? <span className="section-count">({s.count})</span> : null}
               {s.id === 'body' && mode !== 'none' && <span className="section-dot" />}
+              {s.id === 'auth' && hasOwnAuth(form.auth) && <span className="section-dot" />}
             </button>
           ))}
         </div>
@@ -351,6 +391,13 @@ export function RequestDetails({
               <div className="section-caption">Query Params</div>
               <KeyValueTable itemLabel="Query parameter" rows={form.params} toggleable onChange={changeParams} />
             </>
+          )}
+          {section === 'auth' && (
+            <AuthEditor auth={form.auth} originalType={original.auth.type} inherited={inherited}
+              onTypeChange={(type) =>
+                // Back to the saved type: its saved settings; otherwise start empty.
+                update({ auth: type === original.auth.type ? original.auth : { ...INHERIT_AUTH, type } })}
+              onChange={(auth) => update({ auth })} />
           )}
           {section === 'headers' && (
             <KeyValueTable itemLabel="Header" rows={form.headers} toggleable onChange={(headers) => update({ headers })} />

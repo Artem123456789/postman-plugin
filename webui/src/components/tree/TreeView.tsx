@@ -59,12 +59,13 @@ export function TreeView({ tree, label, markedKeys, onContextMenu, onOpen, onRen
         if (current?.type !== 'node') return;
         const parent = state.parent[current.key];
         if (current.expanded) toggle(current.key);
-        else if (parent && parent !== ROOT) select(parent);
+        // The parent can be hidden: a focused workspace isn't shown itself.
+        else if (parent && parent !== ROOT && nodeRows.some((r) => r.key === parent)) select(parent);
         break;
       }
       case 'Enter':
         if (current?.type === 'node' && current.expandable) toggle(current.key);
-        else if (current?.type === 'node' && (current.node.kind === 'request' || current.node.kind === 'environment')) onOpen(current.key, true);
+        else if (current?.type === 'node') onOpen(current.key, true);
         break;
       case 'F2':
         if (current) onRename();

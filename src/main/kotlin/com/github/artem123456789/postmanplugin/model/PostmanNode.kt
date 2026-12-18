@@ -97,7 +97,34 @@ data class RequestDetails(
     val params: List<KeyValue>,
     val headers: List<KeyValue>,
     val body: RequestBody,
+    val auth: RequestAuth = RequestAuth.INHERIT,
 )
+
+/**
+ * A request's authorization. [type] is Postman's auth type (`noauth`, `basic`, `bearer`, `apikey`,
+ * `oauth2`, …), or `inherit` when the request has none of its own and uses its folder's or
+ * collection's. [params] are the type's settings, e.g. `token` for `bearer`.
+ */
+data class RequestAuth(val type: String, val params: List<KeyValue> = emptyList()) {
+    val isEditable: Boolean get() = type in EDITABLE_TYPES
+
+    companion object {
+        const val INHERIT_TYPE = "inherit"
+        const val NOAUTH_TYPE = "noauth"
+        val INHERIT = RequestAuth(INHERIT_TYPE)
+
+        /** The settings this plugin edits and saves, per editable type. */
+        val PARAM_KEYS = mapOf(
+            "basic" to listOf("username", "password"),
+            "bearer" to listOf("token"),
+            "apikey" to listOf("key", "value", "in"),
+        )
+        val EDITABLE_TYPES = setOf(INHERIT_TYPE, NOAUTH_TYPE) + PARAM_KEYS.keys
+    }
+}
+
+/** The authorization an `inherit` request gets: the nearest folder's or the collection's; null [auth] for none. */
+data class InheritedAuth(val auth: RequestAuth?, val source: String?)
 
 data class EnvironmentNode(
     override val id: String,

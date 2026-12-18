@@ -83,7 +83,10 @@ data class BridgeRequestDetailsIn(
     val params: List<BridgeKeyValueIn?>? = null,
     val headers: List<BridgeKeyValueIn?>? = null,
     val body: BridgeRequestBodyIn? = null,
+    val auth: BridgeRequestAuthIn? = null,
 )
+
+data class BridgeRequestAuthIn(val type: String? = null, val params: List<BridgeKeyValueIn?>? = null)
 
 data class BridgeVariableIn(
     val key: String? = null,
